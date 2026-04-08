@@ -198,23 +198,51 @@ b = np.concatenate([delta_ha, delta_dec])
 
 print(f"Design matrix: {A.shape[0]} equations, {A.shape[1]} unknowns")
 
-# Solve via least-squares
-coeffs, residuals, rank, sv = np.linalg.lstsq(A, b, rcond=None)
+# Iterative least-squares with sigma-clipping
+SIGMA_CLIP = 3.0
+MAX_ITER = 10
+mask = np.ones(N, dtype=bool)  # True = included
+
+for iteration in range(MAX_ITER):
+    idx = np.where(mask)[0]
+    n_used = len(idx)
+
+    # Build masked system: select rows for included stars
+    A_masked = np.vstack([A[idx, :], A[N + idx, :]])
+    b_masked = np.concatenate([delta_ha[idx], delta_dec[idx]])
+
+    coeffs, _, rank, _ = np.linalg.lstsq(A_masked, b_masked, rcond=None)
+
+    # Compute residuals for ALL stars
+    fitted = A @ coeffs
+    res_ha = (delta_ha - fitted[:N]) * RAD2ARCSEC
+    res_dec = (delta_dec - fitted[N:]) * RAD2ARCSEC
+    res_total = np.sqrt(res_ha**2 + res_dec**2)
+
+    # RMS from included stars only
+    rms_ha = np.sqrt(np.mean(res_ha[mask]**2))
+    rms_dec = np.sqrt(np.mean(res_dec[mask]**2))
+    rms_total = np.sqrt(np.mean(res_total[mask]**2))
+
+    # Reject outliers exceeding SIGMA_CLIP * RMS
+    new_mask = res_total < SIGMA_CLIP * rms_total
+    n_rejected = np.sum(mask & ~new_mask)
+
+    print(f"  Iteration {iteration + 1}: {n_used} stars, RMS={rms_total:.2f}\", rejected {n_rejected}")
+
+    if n_rejected == 0:
+        break
+    mask = mask & new_mask
+
+n_final = np.sum(mask)
+print(f"\nFinal fit: {n_final}/{N} stars used, {N - n_final} rejected")
 
 # Print fitted coefficients in arcseconds
 print("\n--- Fitted Pointing Model Coefficients ---")
 for name, val in zip(TERM_NAMES, coeffs):
     print(f"  {name:5s} = {val * RAD2ARCSEC:+.4f} arcsec")
 
-# Compute residuals
-fitted = A @ coeffs
-res_ha = (delta_ha - fitted[:N]) * RAD2ARCSEC   # arcsec
-res_dec = (delta_dec - fitted[N:]) * RAD2ARCSEC  # arcsec
-rms_ha = np.sqrt(np.mean(res_ha**2))
-rms_dec = np.sqrt(np.mean(res_dec**2))
-rms_total = np.sqrt(np.mean(np.concatenate([res_ha, res_dec])**2))
-
-print(f"\n--- Residuals ---")
+print(f"\n--- Residuals (included stars) ---")
 print(f"  RMS HA:    {rms_ha:.2f} arcsec")
 print(f"  RMS Dec:   {rms_dec:.2f} arcsec")
 print(f"  RMS Total: {rms_total:.2f} arcsec")
@@ -242,15 +270,8 @@ print(f"\nINI file written to: {ini_fname}")
 
 # Per-star residuals
 print(f"\n--- Per-star residuals (arcsec) ---")
-print(f"{'#':>3s}  {'res_HA':>10s}  {'res_Dec':>10s}  {'total':>10s}")
+print(f"{'#':>3s}  {'res_HA':>10s}  {'res_Dec':>10s}  {'total':>10s}  {'status':>8s}")
 for i in range(N):
     total = np.sqrt(res_ha[i]**2 + res_dec[i]**2)
-    print(f"{i+1:3d}  {res_ha[i]:+10.2f}  {res_dec[i]:+10.2f}  {total:10.2f}")
-
-# Flag outliers (> 3*RMS)
-outlier_mask = (np.abs(res_ha) > 3 * rms_ha) | (np.abs(res_dec) > 3 * rms_dec)
-n_outliers = np.sum(outlier_mask)
-if n_outliers > 0:
-    print(f"\n  {n_outliers} potential outlier(s) (> 3*RMS):")
-    for i in np.where(outlier_mask)[0]:
-        print(f"    Star {i+1}: res_HA={res_ha[i]:+.2f}, res_Dec={res_dec[i]:+.2f} arcsec")
+    status = "  " if mask[i] else "REJECTED"
+    print(f"{i+1:3d}  {res_ha[i]:+10.2f}  {res_dec[i]:+10.2f}  {total:10.2f}  {status}")
