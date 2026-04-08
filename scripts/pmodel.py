@@ -196,3 +196,24 @@ A[N:, 11] = np.cos(dec)
 b = np.concatenate([delta_ha, delta_dec])
 
 print(f"Design matrix: {A.shape[0]} equations, {A.shape[1]} unknowns")
+
+# Solve via least-squares
+coeffs, residuals, rank, sv = np.linalg.lstsq(A, b, rcond=None)
+
+# Print fitted coefficients in arcseconds
+print("\n--- Fitted Pointing Model Coefficients ---")
+for name, val in zip(TERM_NAMES, coeffs):
+    print(f"  {name:5s} = {val * RAD2ARCSEC:+.4f} arcsec")
+
+# Compute residuals
+fitted = A @ coeffs
+res_ha = (delta_ha - fitted[:N]) * RAD2ARCSEC   # arcsec
+res_dec = (delta_dec - fitted[N:]) * RAD2ARCSEC  # arcsec
+rms_ha = np.sqrt(np.mean(res_ha**2))
+rms_dec = np.sqrt(np.mean(res_dec**2))
+rms_total = np.sqrt(np.mean(np.concatenate([res_ha, res_dec])**2))
+
+print(f"\n--- Residuals ---")
+print(f"  RMS HA:    {rms_ha:.2f} arcsec")
+print(f"  RMS Dec:   {rms_dec:.2f} arcsec")
+print(f"  RMS Total: {rms_total:.2f} arcsec")
