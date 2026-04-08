@@ -106,12 +106,7 @@ RAD2ARCSEC = 206264.806  # radians to arcseconds
 ARCSEC2RAD = 1.0 / RAD2ARCSEC
 
 # Site latitude in radians
-lat_dms = site["latitude"]  # "-29:00:43"
-lat_parts = lat_dms.split(":")
-lat_deg = float(lat_parts[0]) + float(lat_parts[1]) / 60.0 + float(lat_parts[2]) / 3600.0
-if lat_parts[0].startswith("-"):
-    lat_deg = float(lat_parts[0]) - float(lat_parts[1]) / 60.0 - float(lat_parts[2]) / 3600.0
-lat_rad = np.radians(lat_deg)
+lat_rad = np.radians(site["latitude"].deg)
 coslat = np.cos(lat_rad)
 sinlat = np.sin(lat_rad)
 
