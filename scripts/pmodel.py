@@ -238,3 +238,18 @@ with open(ini_fname, "w") as fini:
             fini.write(f"{key}={val:+.4f}\n")
 
 print(f"\nINI file written to: {ini_fname}")
+
+# Per-star residuals
+print(f"\n--- Per-star residuals (arcsec) ---")
+print(f"{'#':>3s}  {'res_HA':>10s}  {'res_Dec':>10s}  {'total':>10s}")
+for i in range(N):
+    total = np.sqrt(res_ha[i]**2 + res_dec[i]**2)
+    print(f"{i+1:3d}  {res_ha[i]:+10.2f}  {res_dec[i]:+10.2f}  {total:10.2f}")
+
+# Flag outliers (> 3*RMS)
+outlier_mask = (np.abs(res_ha) > 3 * rms_ha) | (np.abs(res_dec) > 3 * rms_dec)
+n_outliers = np.sum(outlier_mask)
+if n_outliers > 0:
+    print(f"\n  {n_outliers} potential outlier(s) (> 3*RMS):")
+    for i in np.where(outlier_mask)[0]:
+        print(f"    Star {i+1}: res_HA={res_ha[i]:+.2f}, res_Dec={res_dec[i]:+.2f} arcsec")
