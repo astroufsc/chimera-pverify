@@ -1,11 +1,22 @@
 import datetime
 import os
+import signal
 from chimera_pverify.util.astrometrynet import AstrometryNet, NoSolutionAstrometryNetException
 from pathlib import Path
 from astropy.io import fits
 from astropy.wcs import WCS
 from chimera.util.position import Position, Coord
 from chimera.core.site import Site
+
+SOLVE_TIMEOUT = 60  # seconds — skip files that take longer than this
+
+
+class SolveTimeoutException(Exception):
+    pass
+
+
+def _timeout_handler(signum, frame):
+    raise SolveTimeoutException("Astrometry solve timed out")
 
 data_folder = "/Users/william/Downloads/swope_data/20251208/"
 output_fname = "pmodel_astrometry_results.csv"
@@ -55,7 +66,13 @@ for f in pmhelper_files:
         if os.path.exists(solved_file) and os.path.exists(wcs_name):
             print(f"  Using existing solution: {wcs_name}")
         else:
-            wcs_name = AstrometryNet.solve_field(str(f), find_star_method="sex")
+            old_handler = signal.signal(signal.SIGALRM, _timeout_handler)
+            signal.alarm(SOLVE_TIMEOUT)
+            try:
+                wcs_name = AstrometryNet.solve_field(str(f), find_star_method="sex")
+            finally:
+                signal.alarm(0)
+                signal.signal(signal.SIGALRM, old_handler)
         h_solved = fits.getheader(wcs_name)
         w_solved = WCS(h_solved)
         ra_star, dec_star = w_solved.all_pix2world(cx, cy, 1)
@@ -70,6 +87,9 @@ for f in pmhelper_files:
     except NoSolutionAstrometryNetException:
         print(f"No solution found for {f}")
         fout.write(f"# {f}: No solution found\n")
+    except SolveTimeoutException:
+        print(f"Solve timed out after {SOLVE_TIMEOUT}s for {f}, skipping")
+        fout.write(f"# {f}: Solve timed out\n")
     except Exception as e:
         print(f"Error solving astrometry for {f}: {e}")
     # break  # --- REMOVE THIS LINE TO PROCESS ALL FILES ---
