@@ -63,3 +63,82 @@ for f in pmhelper_files:
     # break  # --- REMOVE THIS LINE TO PROCESS ALL FILES ---
 
 fout.close()
+
+# ============================================================
+# Pointing Model Fitting
+# ============================================================
+import numpy as np
+
+RAD2ARCSEC = 206264.806  # radians to arcseconds
+ARCSEC2RAD = 1.0 / RAD2ARCSEC
+
+# Site latitude in radians
+lat_dms = site["latitude"]  # "-29:00:43"
+lat_parts = lat_dms.split(":")
+lat_deg = float(lat_parts[0]) + float(lat_parts[1]) / 60.0 + float(lat_parts[2]) / 3600.0
+if lat_parts[0].startswith("-"):
+    lat_deg = float(lat_parts[0]) - float(lat_parts[1]) / 60.0 - float(lat_parts[2]) / 3600.0
+lat_rad = np.radians(lat_deg)
+coslat = np.cos(lat_rad)
+sinlat = np.sin(lat_rad)
+
+
+def hms_to_rad(hms_str):
+    """Convert HH:MM:SS.sss string to radians."""
+    parts = hms_str.split(":")
+    sign = -1.0 if hms_str.startswith("-") else 1.0
+    h = abs(float(parts[0]))
+    m = float(parts[1])
+    s = float(parts[2])
+    hours = h + m / 60.0 + s / 3600.0
+    return sign * hours * np.pi / 12.0
+
+
+def dms_to_rad(dms_str):
+    """Convert +/-DD:MM:SS.sss string to radians."""
+    parts = dms_str.split(":")
+    sign = -1.0 if dms_str.startswith("-") else 1.0
+    d = abs(float(parts[0]))
+    m = float(parts[1])
+    s = float(parts[2])
+    deg = d + m / 60.0 + s / 3600.0
+    return sign * np.radians(deg)
+
+
+# Parse CSV
+star_ra_list = []
+star_dec_list = []
+scope_ra_list = []
+scope_dec_list = []
+lst_list = []
+
+with open(output_fname, "r") as f:
+    for line in f:
+        line = line.strip()
+        if line.startswith("#") or line.startswith("Star"):
+            continue
+        cols = line.split(",")
+        if len(cols) < 6:
+            continue
+        star_ra_list.append(hms_to_rad(cols[0]))
+        star_dec_list.append(dms_to_rad(cols[1]))
+        scope_ra_list.append(hms_to_rad(cols[2]))
+        scope_dec_list.append(dms_to_rad(cols[3]))
+        lst_list.append(hms_to_rad(cols[4]))
+
+star_ra = np.array(star_ra_list)
+star_dec = np.array(star_dec_list)
+scope_ra = np.array(scope_ra_list)
+scope_dec = np.array(scope_dec_list)
+lst = np.array(lst_list)
+
+# Compute hour angles
+star_ha = lst - star_ra
+scope_ha = lst - scope_ra
+
+# Pointing errors (scope - star)
+delta_ha = scope_ha - star_ha
+delta_dec = scope_dec - star_dec
+
+N = len(star_ra)
+print(f"\nPointing model: {N} observations loaded")
