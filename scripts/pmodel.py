@@ -2,6 +2,7 @@ import datetime
 from chimera_pverify.util.astrometrynet import AstrometryNet, NoSolutionAstrometryNetException
 from pathlib import Path
 from astropy.io import fits
+from astropy.wcs import WCS
 from chimera.util.position import Position, Coord
 from chimera.core.site import Site
 
@@ -32,22 +33,23 @@ fout.write("Star RA,Star Dec,Scope RA,Scope Dec,LST,Date_Obs,Filename\n")
 for f in pmhelper_files:
     print(f"Solving astrometry for file: {f}")
     try:
-        # initial image
+        # original image — telescope coordinates via WCS at image center
         h = fits.getheader(f)
-        ra_img_center = h["CRVAL1"]  # expects to see this in image
-        dec_img_center = h["CRVAL2"]
-        initial_image_center = Position.from_ra_dec(Coord.from_d(ra_img_center), Coord.from_d(dec_img_center))
+        cx, cy = h["NAXIS1"] / 2.0, h["NAXIS2"] / 2.0
+        w_orig = WCS(h)
+        ra_scope, dec_scope = w_orig.all_pix2world(cx, cy, 1)
+        initial_image_center = Position.from_ra_dec(Coord.from_d(float(ra_scope)), Coord.from_d(float(dec_scope)))
         date_obs = datetime.datetime.strptime(h["DATE-OBS"], "%Y-%m-%dT%H:%M:%S.%f")
         lst = site.lst(date_obs)
         print(f"Site {site['latitude']}, {site['longitude']}, LST: {lst}")
         st = h["ST"]  # in seconds
 
-        # solved image
+        # solved image — astrometry.net WCS at image center
         wcs_name = AstrometryNet.solve_field(str(f), find_star_method="sex")
-        h = fits.getheader(wcs_name)
-        ra_img_center = h["CRVAL1"]  # expects to see this in image
-        dec_img_center = h["CRVAL2"]
-        solved_image_center = Position.from_ra_dec(Coord.from_d(ra_img_center), Coord.from_d(dec_img_center))
+        h_solved = fits.getheader(wcs_name)
+        w_solved = WCS(h_solved)
+        ra_star, dec_star = w_solved.all_pix2world(cx, cy, 1)
+        solved_image_center = Position.from_ra_dec(Coord.from_d(float(ra_star)), Coord.from_d(float(dec_star)))
         print(f"Pointing model: {initial_image_center}, Solved center: {solved_image_center}")
         fout.write(
             f"{str(solved_image_center).replace(' ', ',')},{str(initial_image_center).replace(' ', ',')},{lst},{date_obs},{f}\n"
