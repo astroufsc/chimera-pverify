@@ -217,3 +217,24 @@ print(f"\n--- Residuals ---")
 print(f"  RMS HA:    {rms_ha:.2f} arcsec")
 print(f"  RMS Dec:   {rms_dec:.2f} arcsec")
 print(f"  RMS Total: {rms_total:.2f} arcsec")
+
+# Write INI output file matching Swope TCS FlexModel format
+# All values in arcseconds (TCS converts to radians on load: val / 3600.0 * DD2R)
+ini_fname = "pmodel_flexmodel.ini"
+
+# Map fitted terms to arcsec values
+coeffs_arcsec = {name: val * RAD2ARCSEC for name, val in zip(TERM_NAMES, coeffs)}
+
+# INI key order matching Swope.ini
+INI_KEYS = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"]
+
+with open(ini_fname, "w") as fini:
+    fini.write("[FlexModel]\n")
+    for key in INI_KEYS:
+        val = coeffs_arcsec.get(key, 0.0)
+        if val == 0.0:
+            fini.write(f"{key}=0\n")
+        else:
+            fini.write(f"{key}={val:+.4f}\n")
+
+print(f"\nINI file written to: {ini_fname}")
