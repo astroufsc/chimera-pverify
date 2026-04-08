@@ -1,4 +1,5 @@
 import datetime
+import os
 from chimera_pverify.util.astrometrynet import AstrometryNet, NoSolutionAstrometryNetException
 from pathlib import Path
 from astropy.io import fits
@@ -44,7 +45,17 @@ for f in pmhelper_files:
         st = h["ST"]  # in seconds
 
         # solved image — astrometry.net WCS at image center
-        wcs_name = AstrometryNet.solve_field(str(f), find_star_method="sex")
+        # Skip re-solving if .solved and .wcs files already exist
+        pathname = str(f.parent) + "/"
+        basefilename = f.stem
+        outfilename = basefilename + "-out"
+        solved_file = pathname + outfilename + ".solved"
+        wcs_name = pathname + outfilename + ".wcs"
+
+        if os.path.exists(solved_file) and os.path.exists(wcs_name):
+            print(f"  Using existing solution: {wcs_name}")
+        else:
+            wcs_name = AstrometryNet.solve_field(str(f), find_star_method="sex")
         h_solved = fits.getheader(wcs_name)
         w_solved = WCS(h_solved)
         ra_star, dec_star = w_solved.all_pix2world(cx, cy, 1)
