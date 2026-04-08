@@ -33,12 +33,11 @@ fout.write("Star RA,Star Dec,Scope RA,Scope Dec,LST,Date_Obs,Filename\n")
 for f in pmhelper_files:
     print(f"Solving astrometry for file: {f}")
     try:
-        # original image — telescope coordinates via WCS at image center
+        # original image — telescope coordinates (CRVAL is the pointing direction,
+        # no CRPIX/CD matrix in telescope headers so CRVAL == image center)
         h = fits.getheader(f)
         cx, cy = h["NAXIS1"] / 2.0, h["NAXIS2"] / 2.0
-        w_orig = WCS(h)
-        ra_scope, dec_scope = w_orig.all_pix2world(cx, cy, 1)
-        initial_image_center = Position.from_ra_dec(Coord.from_d(float(ra_scope)), Coord.from_d(float(dec_scope)))
+        initial_image_center = Position.from_ra_dec(Coord.from_d(h["CRVAL1"]), Coord.from_d(h["CRVAL2"]))
         date_obs = datetime.datetime.strptime(h["DATE-OBS"], "%Y-%m-%dT%H:%M:%S.%f")
         lst = site.lst(date_obs)
         print(f"Site {site['latitude']}, {site['longitude']}, LST: {lst}")
