@@ -142,3 +142,57 @@ delta_dec = scope_dec - star_dec
 
 N = len(star_ra)
 print(f"\nPointing model: {N} observations loaded")
+
+# Use star positions as the reference for building design matrix
+ha = star_ha
+dec = star_dec
+
+# Model terms (ordered): IH, ID, NP, CH, ME, MA, FO, TF, HCES, HCEC, DCES, DCEC, DAF
+TERM_NAMES = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "HCES", "HCEC", "DCES", "DCEC", "DAF"]
+N_TERMS = len(TERM_NAMES)
+
+# Build design matrix: 2N rows (N for HA, N for Dec), N_TERMS columns
+#   Rows 0..N-1:   HA equations
+#   Rows N..2N-1:  Dec equations
+A = np.zeros((2 * N, N_TERMS))
+
+# HA equations (from TPScalc.cpp TPoint method)
+#  IH:   1
+A[:N, 0] = 1.0
+#  NP:   tan(dec)
+A[:N, 2] = np.tan(dec)
+#  CH:   1/cos(dec)
+A[:N, 3] = 1.0 / np.cos(dec)
+#  ME:   sin(ha)*tan(dec)
+A[:N, 4] = np.sin(ha) * np.tan(dec)
+#  MA:   -cos(ha)*tan(dec)
+A[:N, 5] = -np.cos(ha) * np.tan(dec)
+#  TF:   coslat*sin(ha)/cos(dec)
+A[:N, 7] = coslat * np.sin(ha) / np.cos(dec)
+#  HCES: sin(ha)
+A[:N, 8] = np.sin(ha)
+#  HCEC: cos(ha)
+A[:N, 9] = np.cos(ha)
+#  DAF:  -(coslat*cos(ha) + sinlat*tan(dec))
+A[:N, 12] = -(coslat * np.cos(ha) + sinlat * np.tan(dec))
+
+# Dec equations (from TPScalc.cpp TPoint method)
+#  ID:   1
+A[N:, 1] = 1.0
+#  ME:   cos(ha)
+A[N:, 4] = np.cos(ha)
+#  MA:   sin(ha)
+A[N:, 5] = np.sin(ha)
+#  FO:   cos(ha)
+A[N:, 6] = np.cos(ha)
+#  TF:   coslat*cos(ha)*sin(dec) - sinlat*cos(dec)
+A[N:, 7] = coslat * np.cos(ha) * np.sin(dec) - sinlat * np.cos(dec)
+#  DCES: sin(dec)
+A[N:, 10] = np.sin(dec)
+#  DCEC: cos(dec)
+A[N:, 11] = np.cos(dec)
+
+# Observation vector: delta_ha (first N), delta_dec (last N)
+b = np.concatenate([delta_ha, delta_dec])
+
+print(f"Design matrix: {A.shape[0]} equations, {A.shape[1]} unknowns")
