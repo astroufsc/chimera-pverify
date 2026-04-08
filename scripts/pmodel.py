@@ -1,6 +1,7 @@
 import datetime
 import os
 import signal
+import sys
 from chimera_pverify.util.astrometrynet import AstrometryNet, NoSolutionAstrometryNetException
 from pathlib import Path
 from astropy.io import fits
@@ -18,7 +19,7 @@ class SolveTimeoutException(Exception):
 def _timeout_handler(signum, frame):
     raise SolveTimeoutException("Astrometry solve timed out")
 
-data_folder = "/Users/william/Downloads/swope_data/20251208/"
+data_folder = sys.argv[1]
 output_fname = "pmodel_astrometry_results.csv"
 
 data_path = Path(data_folder)
