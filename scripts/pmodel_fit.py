@@ -238,11 +238,11 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
     coslat = np.cos(lat_rad)
     sinlat = np.sin(lat_rad)
 
-    # Hour angles and pointing errors
+    # Hour angles and pointing errors (TPoint convention: star - scope)
     star_ha = lst - star_ra
     scope_ha = lst - scope_ra
-    delta_ha = scope_ha - star_ha
-    delta_dec = scope_dec - star_dec
+    delta_ha = star_ha - scope_ha
+    delta_dec = star_dec - scope_dec
 
     N = len(star_ra)
     ha = star_ha
