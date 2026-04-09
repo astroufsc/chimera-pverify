@@ -21,12 +21,12 @@ RAD2ARCSEC = 206264.806
 ARCSEC2RAD = 1.0 / RAD2ARCSEC
 
 # Model terms matching TPScalc.cpp / pterms.f
-TERM_NAMES = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF",
+TERM_NAMES = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "TX",
               "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"]
 N_TERMS = len(TERM_NAMES)
 
 # INI key order matching Swope.ini
-INI_KEYS = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF",
+INI_KEYS = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "TX",
             "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"]
 
 
@@ -197,13 +197,20 @@ def build_design_matrix(ha, dec, coslat, sinlat):
 
     Term definitions from pterms.f / TPScalc.cpp:
       HA:  IH=1, NP=tan(d), CH=1/cos(d), ME=sin(h)tan(d), MA=-cos(h)tan(d),
-           TF=cosφ·sin(h)/cos(d), HCES=sin(h), HCEC=cos(h),
+           TF=cosφ·sin(h)/cos(d), TX=cosφ·sin(h)/(sinEl·cos(d)),
+           HCES=sin(h), HCEC=cos(h),
            DAF=-(cosφ·cos(h)+sinφ·tan(d)), DNP=sin(h)·tan(d)
       Dec: ID=1, ME=cos(h), MA=sin(h), FO=cos(h),
-           TF=cosφ·cos(h)sin(d)-sinφ·cos(d), DCES=sin(d), DCEC=cos(d)
+           TF=cosφ·cos(h)sin(d)-sinφ·cos(d),
+           TX=(cosφ·cos(h)sin(d)-sinφ·cos(d))/sinEl,
+           DCES=sin(d), DCEC=cos(d)
+      where sinEl = sin(d)sinφ + cos(d)cos(h)cosφ
     """
     N = len(ha)
     A = np.zeros((2 * N, N_TERMS))
+
+    # sin(elevation) for TX term
+    sin_el = np.sin(dec) * sinlat + np.cos(dec) * np.cos(ha) * coslat
 
     # HA equations
     A[:N, 0] = 1.0                                             # IH
@@ -212,19 +219,22 @@ def build_design_matrix(ha, dec, coslat, sinlat):
     A[:N, 4] = np.sin(ha) * np.tan(dec)                        # ME
     A[:N, 5] = -np.cos(ha) * np.tan(dec)                       # MA
     A[:N, 7] = coslat * np.sin(ha) / np.cos(dec)               # TF
-    A[:N, 8] = np.sin(ha)                                      # HCES
-    A[:N, 9] = np.cos(ha)                                      # HCEC
-    A[:N, 12] = -(coslat * np.cos(ha) + sinlat * np.tan(dec))  # DAF
-    A[:N, 13] = np.sin(ha) * np.tan(dec)                       # DNP
+    A[:N, 8] = coslat * np.sin(ha) / (sin_el * np.cos(dec))    # TX
+    A[:N, 9] = np.sin(ha)                                      # HCES
+    A[:N, 10] = np.cos(ha)                                     # HCEC
+    A[:N, 13] = -(coslat * np.cos(ha) + sinlat * np.tan(dec))  # DAF
+    A[:N, 14] = np.sin(ha) * np.tan(dec)                       # DNP
 
     # Dec equations
+    tf_dec = coslat * np.cos(ha) * np.sin(dec) - sinlat * np.cos(dec)
     A[N:, 1] = 1.0                                                        # ID
     A[N:, 4] = np.cos(ha)                                                 # ME
     A[N:, 5] = np.sin(ha)                                                 # MA
     A[N:, 6] = np.cos(ha)                                                 # FO
-    A[N:, 7] = coslat * np.cos(ha) * np.sin(dec) - sinlat * np.cos(dec)  # TF
-    A[N:, 10] = np.sin(dec)                                               # DCES
-    A[N:, 11] = np.cos(dec)                                               # DCEC
+    A[N:, 7] = tf_dec                                                     # TF
+    A[N:, 8] = tf_dec / sin_el                                            # TX
+    A[N:, 11] = np.sin(dec)                                               # DCES
+    A[N:, 12] = np.cos(dec)                                               # DCEC
 
     return A
 
