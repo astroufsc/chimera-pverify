@@ -18,6 +18,10 @@ import tempfile
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 PMODEL_FIT = os.path.join(SCRIPTS_DIR, "pmodel_fit.py")
 
+# Terms available in pmodel_fit.py
+TERM_NAMES_SET = {"IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "TX",
+                  "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"}
+
 # ── Reference data ───────────────────────────────────────────────────
 
 # TPoint coefficients from TheSkyX fit of theskyx_tpoint_model.dat
@@ -54,7 +58,7 @@ def parse_ini_flexmodel(ini_path):
     return coeffs
 
 
-def run_pmodel_fit(input_file, lat=None, output=None):
+def run_pmodel_fit(input_file, lat=None, terms=None):
     """Run pmodel_fit.py and return parsed coefficients from the output INI."""
     with tempfile.NamedTemporaryFile(suffix=".ini", delete=False) as tmp:
         tmp_ini = tmp.name
@@ -62,6 +66,8 @@ def run_pmodel_fit(input_file, lat=None, output=None):
     cmd = [sys.executable, PMODEL_FIT, input_file, "--output", tmp_ini]
     if lat is not None:
         cmd += ["--lat", str(lat)]
+    if terms is not None:
+        cmd += ["--terms", ",".join(terms)]
 
     result = subprocess.run(cmd, capture_output=True, text=True)
 
@@ -143,12 +149,22 @@ def main():
     if not os.path.exists(TPOINT_DAT):
         print(f"  WARNING: TPoint .dat file not found: {TPOINT_DAT}")
     else:
+        # Fit only the terms TPoint used (excluding HHCH1 which we don't have yet)
+        tpoint_terms = [t for t in TPOINT_COEFFS if t in TERM_NAMES_SET]
+        missing_terms = [t for t in TPOINT_COEFFS if t not in TERM_NAMES_SET]
+
         print(f"  Input: {os.path.basename(TPOINT_DAT)}")
-        fit_coeffs, rms, n_used, n_stars, stdout = run_pmodel_fit(TPOINT_DAT)
-        print(f"  pmodel_fit: {n_used}/{n_stars} stars, RMS={rms:.2f}\"")
-        print(f"  TPoint:     8 terms fitted by TheSkyX")
+        if missing_terms:
+            print(f"  NOTE: TPoint terms not yet implemented: {', '.join(missing_terms)}")
+
+        # Fair comparison: fit only the same terms as TPoint
+        fit_coeffs, rms, n_used, n_stars, stdout = run_pmodel_fit(
+            TPOINT_DAT, terms=tpoint_terms
+        )
+        print(f"  pmodel_fit: {n_used}/{n_stars} stars, RMS={rms:.2f}\" ({len(tpoint_terms)} terms)")
+        print(f"  TPoint:     {len(TPOINT_COEFFS)} terms fitted by TheSkyX")
         print_comparison(
-            "TheSkyX TPoint vs pmodel_fit",
+            "TheSkyX TPoint vs pmodel_fit (same terms)",
             fit_coeffs, TPOINT_COEFFS,
             ref_label="TPoint"
         )

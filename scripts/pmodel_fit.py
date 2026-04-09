@@ -240,10 +240,15 @@ def build_design_matrix(ha, dec, coslat, sinlat):
 
 
 def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
-                       sigma_clip=3.0, max_iter=10):
+                       sigma_clip=3.0, max_iter=10, terms=None):
     """Fit pointing model via iterative least-squares with sigma-clipping.
 
-    Returns: coeffs (radians), mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank
+    Args:
+        terms: list of term names to fit (e.g. ["IH","ID","CH","ME","MA","TX"]).
+               If None, all terms in TERM_NAMES are fitted.
+
+    Returns: coeffs (radians, full N_TERMS array with zeros for unfitted terms),
+             mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank
     """
     coslat = np.cos(lat_rad)
     sinlat = np.sin(lat_rad)
@@ -258,11 +263,27 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
     ha = star_ha
     dec = star_dec
 
-    A = build_design_matrix(ha, dec, coslat, sinlat)
+    A_full = build_design_matrix(ha, dec, coslat, sinlat)
+
+    # Select columns for requested terms
+    if terms is not None:
+        term_indices = []
+        for t in terms:
+            t_upper = t.upper()
+            if t_upper not in TERM_NAMES:
+                print(f"  WARNING: unknown term '{t_upper}', skipping")
+                continue
+            term_indices.append(TERM_NAMES.index(t_upper))
+        A = A_full[:, term_indices]
+        fitted_terms = [TERM_NAMES[i] for i in term_indices]
+        print(f"  Fitting {len(fitted_terms)} terms: {', '.join(fitted_terms)}")
+    else:
+        A = A_full
+        term_indices = list(range(N_TERMS))
 
     # Iterative sigma-clipping
     mask = np.ones(N, dtype=bool)
-    coeffs = None
+    coeffs_subset = None
     rank = 0
 
     for iteration in range(max_iter):
@@ -272,10 +293,10 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
         A_masked = np.vstack([A[idx, :], A[N + idx, :]])
         b_masked = np.concatenate([delta_ha[idx], delta_dec[idx]])
 
-        coeffs, _, rank, _ = np.linalg.lstsq(A_masked, b_masked, rcond=None)
+        coeffs_subset, _, rank, _ = np.linalg.lstsq(A_masked, b_masked, rcond=None)
 
         # Residuals for all stars
-        fitted = A @ coeffs
+        fitted = A @ coeffs_subset
         res_ha = (delta_ha - fitted[:N]) * RAD2ARCSEC
         res_dec = (delta_dec - fitted[N:]) * RAD2ARCSEC
         res_total = np.sqrt(res_ha**2 + res_dec**2)
@@ -294,6 +315,11 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
         if n_rejected == 0:
             break
         mask = mask & new_mask
+
+    # Expand subset coefficients back into full-size array
+    coeffs = np.zeros(N_TERMS)
+    for i, idx in enumerate(term_indices):
+        coeffs[idx] = coeffs_subset[i]
 
     return coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank
 
@@ -349,6 +375,8 @@ def main():
                         help="Output INI filename (default: pmodel_flexmodel.ini)")
     parser.add_argument("--sigma", type=float, default=3.0,
                         help="Sigma-clipping threshold (default: 3.0)")
+    parser.add_argument("--terms", type=str, default=None,
+                        help="Comma-separated list of terms to fit (e.g. IH,ID,CH,ME,MA,TX)")
     args = parser.parse_args()
 
     # Detect file format and parse
@@ -378,10 +406,15 @@ def main():
     N = len(star_ra)
     print(f"Pointing model: {N} observations loaded")
 
+    # Parse terms list
+    terms = None
+    if args.terms:
+        terms = [t.strip() for t in args.terms.split(",")]
+
     # Fit
     coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank = \
         fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
-                           sigma_clip=args.sigma)
+                           sigma_clip=args.sigma, terms=terms)
 
     # Output
     print_results(coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank)
