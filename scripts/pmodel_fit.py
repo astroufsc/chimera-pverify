@@ -2,11 +2,9 @@
 """
 Telescope pointing model fitter.
 
-Reads pointing data from either:
-  - TPoint DOS text file (.dat) — TheSkyX export format
-  - CSV file — output from pmodel.py astrometry solver
+Reads pointing data from a CSV file (output from pmodel.py astrometry solver).
 
-Fits a TPoint-compatible model (IH, ID, NP, CH, ME, MA, FO, TF, HCES, HCEC,
+Fits a pointing model (IH, ID, NP, CH, ME, MA, FO, TF, HCES, HCEC,
 DCES, DCEC, DAF, DNP) via iterative least-squares with sigma-clipping.
 
 Outputs a [FlexModel] INI file compatible with Swope TCS.
@@ -15,19 +13,16 @@ Usage:
     python pmodel_fit.py <input_file> [--lat DEG] [--output FILE]
 """
 import argparse
+
 import numpy as np
 
 RAD2ARCSEC = 206264.806
 ARCSEC2RAD = 1.0 / RAD2ARCSEC
 
-# Model terms matching TPScalc.cpp / pterms.f
+# Model terms
 TERM_NAMES = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "TX",
               "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"]
 N_TERMS = len(TERM_NAMES)
-
-# INI key order matching Swope.ini
-INI_KEYS = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "TX",
-            "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"]
 
 
 # ── Coordinate conversions ──────────────────────────────────────────
@@ -54,102 +49,7 @@ def dms_to_rad(dms_str):
     return sign * np.radians(deg)
 
 
-def sexagesimal_to_val(d, m, s):
-    """Convert space-separated sexagesimal (d/h, m, s) to decimal value.
-    Handles sign propagation from the first component."""
-    sign = -1.0 if d < 0 else 1.0
-    return sign * (abs(d) + m / 60.0 + s / 3600.0)
-
-
 # ── File parsers ─────────────────────────────────────────────────────
-
-def parse_tpoint_dat(filename):
-    """Parse TPoint DOS text file format (.dat from TheSkyX).
-
-    Format:
-        Line 1: comment (starts with !)
-        Line 2: telescope name
-        Lines 3-5: directives (:NODA, :EQUAT, :SYNC ...)
-        Line 6: site/conditions (lat_d lat_m lat_s year month day ...)
-        Lines 7+: star_RA star_Dec scope_RA scope_Dec LST
-            - RA in hours (HH MM SS.ssss)
-            - Dec in degrees (±DD MM SS.sss)
-            - LST in hours (HH MM.mmm)
-            - German equatorial mounts encode pier flip as:
-              RA += 12h, Dec = sign(Dec)*(180 - |Dec|)
-
-    Returns: star_ra, star_dec, scope_ra, scope_dec, lst (all in radians),
-             lat_deg (site latitude in degrees)
-    """
-    star_ra_list = []
-    star_dec_list = []
-    scope_ra_list = []
-    scope_dec_list = []
-    lst_list = []
-    lat_deg = None
-
-    with open(filename, "r") as f:
-        lines = [line.strip().replace("\r", "") for line in f if line.strip()]
-
-    # Find the site/conditions line (first line that starts with a number or sign)
-    data_start = 0
-    for i, line in enumerate(lines):
-        if line.startswith("!") or line.startswith(":"):
-            continue
-        # Try to detect if this is the site line or a data line
-        # Site line has many fields (lat, date, conditions); data lines have 14-15 fields
-        parts = line.split()
-        if len(parts) >= 10 and not any(c == ":" for c in line):
-            # This is the site/conditions line
-            lat_d = float(parts[0])
-            lat_m = float(parts[1])
-            lat_s = float(parts[2])
-            lat_deg = sexagesimal_to_val(lat_d, lat_m, lat_s)
-            data_start = i + 1
-            break
-        elif i > 0 and not line.startswith(":"):
-            # Telescope name line — skip
-            continue
-
-    # Parse data lines
-    for line in lines[data_start:]:
-        if line.startswith("!") or line.startswith("#") or line.startswith(":"):
-            continue
-        parts = line.split()
-        if len(parts) < 14:
-            continue
-
-        # Star RA (hours) and Dec (degrees)
-        star_ra_h = sexagesimal_to_val(float(parts[0]), float(parts[1]), float(parts[2]))
-        star_dec_d = sexagesimal_to_val(float(parts[3]), float(parts[4]), float(parts[5]))
-
-        # Scope RA (hours) and Dec (degrees)
-        scope_ra_h = sexagesimal_to_val(float(parts[6]), float(parts[7]), float(parts[8]))
-        scope_dec_d = sexagesimal_to_val(float(parts[9]), float(parts[10]), float(parts[11]))
-
-        # LST (hours)
-        lst_h = float(parts[12]) + float(parts[13]) / 60.0
-
-        # Handle German equatorial pier flip: |Dec| > 90 means flipped
-        if abs(scope_dec_d) > 90.0:
-            scope_ra_h -= 12.0
-            if scope_ra_h < 0:
-                scope_ra_h += 24.0
-            if scope_dec_d > 0:
-                scope_dec_d = 180.0 - scope_dec_d
-            else:
-                scope_dec_d = -180.0 - scope_dec_d
-
-        star_ra_list.append(star_ra_h * np.pi / 12.0)
-        star_dec_list.append(np.radians(star_dec_d))
-        scope_ra_list.append(scope_ra_h * np.pi / 12.0)
-        scope_dec_list.append(np.radians(scope_dec_d))
-        lst_list.append(lst_h * np.pi / 12.0)
-
-    return (np.array(star_ra_list), np.array(star_dec_list),
-            np.array(scope_ra_list), np.array(scope_dec_list),
-            np.array(lst_list), lat_deg)
-
 
 def parse_csv(filename):
     """Parse CSV from pmodel.py astrometry solver.
@@ -167,7 +67,7 @@ def parse_csv(filename):
     scope_dec_list = []
     lst_list = []
 
-    with open(filename, "r") as f:
+    with open(filename) as f:
         for line in f:
             line = line.strip()
             if line.startswith("#") or line.startswith("Star"):
@@ -189,7 +89,7 @@ def parse_csv(filename):
 # ── Model fitting ────────────────────────────────────────────────────
 
 def build_design_matrix(ha, dec, coslat, sinlat):
-    """Build the TPoint design matrix for N observations.
+    """Build the pointing model design matrix for N observations.
 
     Returns A with shape (2N, N_TERMS):
       Rows 0..N-1:   HA equations
@@ -240,8 +140,14 @@ def build_design_matrix(ha, dec, coslat, sinlat):
 
 
 def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
-                       sigma_clip=3.0, max_iter=10, terms=None):
+                       sigma_clip=3.0, max_iter=10, terms=None, sequential=False):
     """Fit pointing model via iterative least-squares with sigma-clipping.
+
+    When sequential=True, terms are added one at a time using greedy forward
+    selection: at each step the candidate term that most reduces
+    the RMS is accepted into the model.  Iteration stops when no remaining term
+    produces any improvement.  This avoids the parameter-correlation artefacts
+    that arise when all terms are solved simultaneously.
 
     Args:
         terms: list of term names to fit (e.g. ["IH","ID","CH","ME","MA","TX"]).
@@ -253,7 +159,7 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
     coslat = np.cos(lat_rad)
     sinlat = np.sin(lat_rad)
 
-    # Hour angles and pointing errors (TPoint convention: star - scope)
+    # Hour angles and pointing errors (star - scope)
     star_ha = lst - star_ra
     scope_ha = lst - scope_ra
     delta_ha = star_ha - scope_ha
@@ -281,6 +187,11 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
         A = A_full
         term_indices = list(range(N_TERMS))
 
+    if sequential:
+        return _fit_sequential(A_full, delta_ha, delta_dec, term_indices,
+                               N, sigma_clip, max_iter)
+
+    # ── Parallel fit: all terms solved simultaneously ─────────────────
     # Iterative sigma-clipping
     mask = np.ones(N, dtype=bool)
     coeffs_subset = None
@@ -324,13 +235,103 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
     return coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank
 
 
+def _sigma_clip_fit(A_cols, delta_ha, delta_dec, N, mask, sigma_clip, max_iter):
+    """Run iterative sigma-clipping least-squares on the given column subset.
+
+    Returns (coeffs_subset, mask, rms_total, res_ha_arcsec, res_dec_arcsec, rank).
+    """
+    for _ in range(max_iter):
+        idx = np.where(mask)[0]
+        A_m = np.vstack([A_cols[idx, :], A_cols[N + idx, :]])
+        b_m = np.concatenate([delta_ha[idx], delta_dec[idx]])
+        c, _, rank, _ = np.linalg.lstsq(A_m, b_m, rcond=None)
+        fitted = A_cols @ c
+        res_ha = (delta_ha - fitted[:N]) * RAD2ARCSEC
+        res_dec = (delta_dec - fitted[N:]) * RAD2ARCSEC
+        res_tot = np.sqrt(res_ha**2 + res_dec**2)
+        rms = np.sqrt(np.mean(res_tot[mask]**2))
+        new_mask = res_tot < sigma_clip * rms
+        if not np.any(mask & ~new_mask):
+            break
+        mask = mask & new_mask
+    return c, mask, rms, res_ha, res_dec, rank
+
+
+def _fit_sequential(A_full, delta_ha, delta_dec, term_indices, N, sigma_clip, max_iter):
+    """Greedy forward selection: add the term that most reduces RMS at each step.
+
+    Returns the same tuple as fit_pointing_model.
+    """
+    mask = np.ones(N, dtype=bool)
+    selected = []          # positions within term_indices that have been accepted
+    remaining = list(range(len(term_indices)))
+
+    # Baseline RMS with no model
+    res_tot0 = np.sqrt(delta_ha**2 + delta_dec**2) * RAD2ARCSEC
+    current_rms = np.sqrt(np.mean(res_tot0[mask]**2))
+    print(f"  Initial RMS (no model): {current_rms:.2f}\"")
+
+    coeffs_subset = None
+    final_res_ha = delta_ha * RAD2ARCSEC
+    final_res_dec = delta_dec * RAD2ARCSEC
+    rank = 0
+
+    while remaining:
+        best_rms = current_rms
+        best_k = None
+        best_state = None
+
+        for k in remaining:
+            trial = selected + [k]
+            A_trial = A_full[:, [term_indices[i] for i in trial]]
+            c, trial_mask, rms_trial, res_ha_t, res_dec_t, r = _sigma_clip_fit(
+                A_trial, delta_ha, delta_dec, N, mask.copy(), sigma_clip, max_iter
+            )
+            if rms_trial < best_rms:
+                best_rms = rms_trial
+                best_k = k
+                best_state = (c, trial_mask, res_ha_t, res_dec_t, r)
+
+        if best_k is None:
+            print(f"  No further improvement; stopping at {len(selected)} term(s)")
+            break
+
+        selected.append(best_k)
+        remaining.remove(best_k)
+        coeffs_subset, mask, final_res_ha, final_res_dec, rank = best_state
+        current_rms = best_rms
+        name = TERM_NAMES[term_indices[best_k]]
+        n_used = int(np.sum(mask))
+        print(f"  Step {len(selected):2d}: added {name:5s}, RMS={current_rms:.2f}\", "
+              f"{n_used} stars used")
+
+    if not selected:
+        # No terms improved the fit — return a zero model
+        res_ha = delta_ha * RAD2ARCSEC
+        res_dec = delta_dec * RAD2ARCSEC
+        rms_ha = np.sqrt(np.mean(res_ha[mask]**2))
+        rms_dec = np.sqrt(np.mean(res_dec[mask]**2))
+        rms_total = np.sqrt(np.mean(np.sqrt(res_ha**2 + res_dec**2)[mask]**2))
+        return np.zeros(N_TERMS), mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, 0
+
+    rms_ha = np.sqrt(np.mean(final_res_ha[mask]**2))
+    rms_dec = np.sqrt(np.mean(final_res_dec[mask]**2))
+    rms_total = np.sqrt(np.mean(np.sqrt(final_res_ha**2 + final_res_dec**2)[mask]**2))
+
+    coeffs = np.zeros(N_TERMS)
+    for i, k in enumerate(selected):
+        coeffs[term_indices[k]] = coeffs_subset[i]
+
+    return coeffs, mask, rms_ha, rms_dec, rms_total, final_res_ha, final_res_dec, rank
+
+
 def write_ini(coeffs, filename="pmodel_flexmodel.ini"):
     """Write [FlexModel] INI file with coefficients in arcseconds."""
     coeffs_arcsec = {name: val * RAD2ARCSEC for name, val in zip(TERM_NAMES, coeffs)}
 
     with open(filename, "w") as fini:
         fini.write("[FlexModel]\n")
-        for key in INI_KEYS:
+        for key in TERM_NAMES:
             val = coeffs_arcsec.get(key, 0.0)
             if val == 0.0:
                 fini.write(f"{key}=0\n")
@@ -351,12 +352,12 @@ def print_results(coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, ran
     for name, val in zip(TERM_NAMES, coeffs):
         print(f"  {name:5s} = {val * RAD2ARCSEC:+.4f} arcsec")
 
-    print(f"\n--- Residuals (included stars) ---")
+    print("\n--- Residuals (included stars) ---")
     print(f"  RMS HA:    {rms_ha:.2f} arcsec")
     print(f"  RMS Dec:   {rms_dec:.2f} arcsec")
     print(f"  RMS Total: {rms_total:.2f} arcsec")
 
-    print(f"\n--- Per-star residuals (arcsec) ---")
+    print("\n--- Per-star residuals (arcsec) ---")
     print(f"{'#':>3s}  {'res_HA':>10s}  {'res_Dec':>10s}  {'total':>10s}  {'status':>8s}")
     for i in range(N):
         total = np.sqrt(res_ha[i]**2 + res_dec[i]**2)
@@ -368,7 +369,7 @@ def print_results(coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, ran
 
 def main():
     parser = argparse.ArgumentParser(description="Fit telescope pointing model")
-    parser.add_argument("input_file", help="TPoint .dat file or pmodel CSV file")
+    parser.add_argument("input_file", help="Pointing data CSV file")
     parser.add_argument("--lat", type=float, default=None,
                         help="Site latitude in degrees (overrides value from file)")
     parser.add_argument("--output", default="pmodel_flexmodel.ini",
@@ -377,29 +378,19 @@ def main():
                         help="Sigma-clipping threshold (default: 3.0)")
     parser.add_argument("--terms", type=str, default=None,
                         help="Comma-separated list of terms to fit (e.g. IH,ID,CH,ME,MA,TX)")
+    parser.add_argument("--sequential", action="store_true", default=False,
+                        help="Fit terms sequentially via greedy forward selection")
     args = parser.parse_args()
 
-    # Detect file format and parse
+    # Parse input file
     fname = args.input_file
-    if fname.endswith(".dat"):
-        print(f"Reading TPoint file: {fname}")
-        star_ra, star_dec, scope_ra, scope_dec, lst, file_lat = parse_tpoint_dat(fname)
-    elif fname.endswith(".csv"):
-        print(f"Reading CSV file: {fname}")
-        star_ra, star_dec, scope_ra, scope_dec, lst, file_lat = parse_csv(fname)
-    else:
-        # Try TPoint format first, fall back to CSV
-        try:
-            star_ra, star_dec, scope_ra, scope_dec, lst, file_lat = parse_tpoint_dat(fname)
-            print(f"Reading as TPoint file: {fname}")
-        except Exception:
-            star_ra, star_dec, scope_ra, scope_dec, lst, file_lat = parse_csv(fname)
-            print(f"Reading as CSV file: {fname}")
+    print(f"Reading CSV file: {fname}")
+    star_ra, star_dec, scope_ra, scope_dec, lst, file_lat = parse_csv(fname)
 
     # Determine latitude
     lat_deg = args.lat if args.lat is not None else file_lat
     if lat_deg is None:
-        parser.error("Site latitude required: use --lat or provide a TPoint .dat file with site info")
+        parser.error("Site latitude required: use --lat")
     lat_rad = np.radians(lat_deg)
     print(f"Site latitude: {lat_deg:.4f}° ({np.degrees(lat_rad):.4f}°)")
 
@@ -412,9 +403,14 @@ def main():
         terms = [t.strip() for t in args.terms.split(",")]
 
     # Fit
+    if args.sequential:
+        print("Fitting mode: sequential (greedy forward selection)")
+    else:
+        print("Fitting mode: parallel (all terms simultaneously)")
+
     coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank = \
         fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
-                           sigma_clip=args.sigma, terms=terms)
+                           sigma_clip=args.sigma, terms=terms, sequential=args.sequential)
 
     # Output
     print_results(coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank)

@@ -1,18 +1,17 @@
 #!/usr/bin/env python
 """
-Compare pmodel_fit.py results against reference pointing models.
+Compare pmodel_fit.py results against the current Swope.ini pointing model.
 
-Runs two comparisons:
-  1. TheSkyX TPoint .dat file  → pmodel_fit vs TPoint's own coefficients
-  2. Swope astrometry CSV      → pmodel_fit vs current Swope.ini
+Runs pmodel_fit on the Swope astrometry CSV and compares the fitted
+coefficients against the operational model in Swope.ini.
 
 Usage:
     python pmodel_compare.py
 """
+import configparser
+import os
 import subprocess
 import sys
-import os
-import configparser
 import tempfile
 
 SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -23,23 +22,6 @@ TERM_NAMES_SET = {"IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "TX",
                   "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"}
 
 # ── Reference data ───────────────────────────────────────────────────
-
-# TPoint coefficients from TheSkyX fit of theskyx_tpoint_model.dat
-TPOINT_COEFFS = {
-    "IH": -341.01,
-    "ID": -18.88,
-    "NP": 48.39,
-    "CH": -134.23,
-    "ME": 30.81,
-    "MA": 102.83,
-    "TX": -18.66,
-    "HHCH1": -409.02,
-}
-
-TPOINT_DAT = os.path.join(
-    SCRIPTS_DIR, "..", "docs", "tpoint 43",
-    "TPoint_model_20251111", "theskyx_tpoint_model.dat"
-)
 
 # Swope astrometry CSV and reference INI
 SWOPE_CSV = os.path.join(SCRIPTS_DIR, "pmodel_astrometry_results.csv")
@@ -68,6 +50,8 @@ def run_pmodel_fit(input_file, lat=None, terms=None):
         cmd += ["--lat", str(lat)]
     if terms is not None:
         cmd += ["--terms", ",".join(terms)]
+
+    # cmd += ["--sequential"]
 
     result = subprocess.run(cmd, capture_output=True, text=True)
 
@@ -141,37 +125,8 @@ def print_comparison(title, fit_coeffs, ref_coeffs, ref_label="Reference"):
 
 
 def main():
-    # ── Comparison 1: TheSkyX TPoint .dat ────────────────────────────
     print("\n" + "█" * 70)
-    print("  COMPARISON 1: TheSkyX TPoint .dat file")
-    print("█" * 70)
-
-    if not os.path.exists(TPOINT_DAT):
-        print(f"  WARNING: TPoint .dat file not found: {TPOINT_DAT}")
-    else:
-        # Fit only the terms TPoint used (excluding HHCH1 which we don't have yet)
-        tpoint_terms = [t for t in TPOINT_COEFFS if t in TERM_NAMES_SET]
-        missing_terms = [t for t in TPOINT_COEFFS if t not in TERM_NAMES_SET]
-
-        print(f"  Input: {os.path.basename(TPOINT_DAT)}")
-        if missing_terms:
-            print(f"  NOTE: TPoint terms not yet implemented: {', '.join(missing_terms)}")
-
-        # Fair comparison: fit only the same terms as TPoint
-        fit_coeffs, rms, n_used, n_stars, stdout = run_pmodel_fit(
-            TPOINT_DAT, terms=tpoint_terms
-        )
-        print(f"  pmodel_fit: {n_used}/{n_stars} stars, RMS={rms:.2f}\" ({len(tpoint_terms)} terms)")
-        print(f"  TPoint:     {len(TPOINT_COEFFS)} terms fitted by TheSkyX")
-        print_comparison(
-            "TheSkyX TPoint vs pmodel_fit (same terms)",
-            fit_coeffs, TPOINT_COEFFS,
-            ref_label="TPoint"
-        )
-
-    # ── Comparison 2: Swope astrometry CSV ───────────────────────────
-    print("\n\n" + "█" * 70)
-    print("  COMPARISON 2: Swope astrometry CSV vs Swope.ini")
+    print("  Swope astrometry CSV vs Swope.ini")
     print("█" * 70)
 
     if not os.path.exists(SWOPE_CSV):
@@ -182,14 +137,32 @@ def main():
         print(f"  Input: {os.path.basename(SWOPE_CSV)}")
         print(f"  Reference: {SWOPE_INI}")
         ref_coeffs = parse_ini_flexmodel(SWOPE_INI)
+        # Only fit terms that are non-zero in Swope.ini
+        active_terms = [t for t, v in ref_coeffs.items() if v != 0 and t in TERM_NAMES_SET]
         fit_coeffs, rms, n_used, n_stars, stdout = run_pmodel_fit(
-            SWOPE_CSV, lat=SWOPE_LAT
+            SWOPE_CSV, lat=SWOPE_LAT, terms=active_terms
         )
         print(f"  pmodel_fit: {n_used}/{n_stars} stars, RMS={rms:.2f}\"")
-        print(f"  Swope.ini:  current operational model")
+        print("  Swope.ini:  current operational model")
         print_comparison(
-            "Swope.ini vs pmodel_fit (new data)",
+            "Swope.ini vs pmodel_fit (active terms only)",
             fit_coeffs, ref_coeffs,
+            ref_label="Swope.ini"
+        )
+
+        # ── Comparison 2: All available terms ───────────────────────────
+        print("\n\n" + "█" * 70)
+        print("  Swope astrometry CSV vs Swope.ini (all terms)")
+        print("█" * 70)
+
+        fit_coeffs_all, rms_all, n_used_all, n_stars_all, stdout_all = run_pmodel_fit(
+            SWOPE_CSV, lat=SWOPE_LAT
+        )
+        print(f"  pmodel_fit: {n_used_all}/{n_stars_all} stars, RMS={rms_all:.2f}\"")
+        print("  Swope.ini:  current operational model")
+        print_comparison(
+            "Swope.ini vs pmodel_fit (all terms)",
+            fit_coeffs_all, ref_coeffs,
             ref_label="Swope.ini"
         )
 
