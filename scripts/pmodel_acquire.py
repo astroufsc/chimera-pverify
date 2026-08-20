@@ -306,7 +306,7 @@ def main():
             # expose() returns (file://, http://) URL pairs per frame; keep
             # the filesystem one, it is the merge key downstream.
             frame = frames[0]
-            urls = list(frame) if isinstance(frame, (tuple, list)) else [str(frame)]
+            urls = list(frame) if isinstance(frame, tuple | list) else [str(frame)]
             row["image"] = next((u for u in urls if ".fits" in str(u)), str(urls[0]))
             n_ok += 1
             print(f"{label} ok -> {frames[0]}")

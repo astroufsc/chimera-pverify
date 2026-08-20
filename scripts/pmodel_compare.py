@@ -8,6 +8,7 @@ coefficients against the operational model in Swope.ini.
 Usage:
     python pmodel_compare.py
 """
+
 import configparser
 import os
 import subprocess
@@ -18,8 +19,23 @@ SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
 PMODEL_FIT = os.path.join(SCRIPTS_DIR, "pmodel_fit.py")
 
 # Terms available in pmodel_fit.py
-TERM_NAMES_SET = {"IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "TX",
-                  "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"}
+TERM_NAMES_SET = {
+    "IH",
+    "ID",
+    "NP",
+    "CH",
+    "ME",
+    "MA",
+    "FO",
+    "TF",
+    "TX",
+    "HCES",
+    "HCEC",
+    "DCES",
+    "DCEC",
+    "DAF",
+    "DNP",
+}
 
 # ── Reference data ───────────────────────────────────────────────────
 
@@ -85,7 +101,9 @@ def print_comparison(title, fit_coeffs, ref_coeffs, ref_label="Reference"):
     print(f"\n{'=' * 70}")
     print(f"  {title}")
     print(f"{'=' * 70}")
-    print(f"  {'Term':>6s}  {ref_label:>12s}  {'pmodel_fit':>12s}  {'Diff':>12s}  {'Notes'}")
+    print(
+        f"  {'Term':>6s}  {ref_label:>12s}  {'pmodel_fit':>12s}  {'Diff':>12s}  {'Notes'}"
+    )
     print(f"  {'─' * 6}  {'─' * 12}  {'─' * 12}  {'─' * 12}  {'─' * 15}")
 
     for term in all_terms:
@@ -138,16 +156,19 @@ def main():
         print(f"  Reference: {SWOPE_INI}")
         ref_coeffs = parse_ini_flexmodel(SWOPE_INI)
         # Only fit terms that are non-zero in Swope.ini
-        active_terms = [t for t, v in ref_coeffs.items() if v != 0 and t in TERM_NAMES_SET]
+        active_terms = [
+            t for t, v in ref_coeffs.items() if v != 0 and t in TERM_NAMES_SET
+        ]
         fit_coeffs, rms, n_used, n_stars, stdout = run_pmodel_fit(
             SWOPE_CSV, lat=SWOPE_LAT, terms=active_terms
         )
-        print(f"  pmodel_fit: {n_used}/{n_stars} stars, RMS={rms:.2f}\"")
+        print(f'  pmodel_fit: {n_used}/{n_stars} stars, RMS={rms:.2f}"')
         print("  Swope.ini:  current operational model")
         print_comparison(
             "Swope.ini vs pmodel_fit (active terms only)",
-            fit_coeffs, ref_coeffs,
-            ref_label="Swope.ini"
+            fit_coeffs,
+            ref_coeffs,
+            ref_label="Swope.ini",
         )
 
         # ── Comparison 2: All available terms ───────────────────────────
@@ -158,12 +179,13 @@ def main():
         fit_coeffs_all, rms_all, n_used_all, n_stars_all, stdout_all = run_pmodel_fit(
             SWOPE_CSV, lat=SWOPE_LAT
         )
-        print(f"  pmodel_fit: {n_used_all}/{n_stars_all} stars, RMS={rms_all:.2f}\"")
+        print(f'  pmodel_fit: {n_used_all}/{n_stars_all} stars, RMS={rms_all:.2f}"')
         print("  Swope.ini:  current operational model")
         print_comparison(
             "Swope.ini vs pmodel_fit (all terms)",
-            fit_coeffs_all, ref_coeffs,
-            ref_label="Swope.ini"
+            fit_coeffs_all,
+            ref_coeffs,
+            ref_label="Swope.ini",
         )
 
     print()

@@ -26,6 +26,11 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["N", "I", "UP", "F"]
 
+[tool.ruff.lint.per-file-ignores]
+# the pointing model is written in the notation of the equations it solves:
+# N observations, design matrix A
+"scripts/pmodel_fit.py" = ["N803", "N806"]
+
 [tool.ruff.lint.flake8-copyright]
 notice-rgx = "(?i)# SPDX-FileCopyrightText:\\s\\d{4}(-(\\d{4}|present))*"
 

@@ -12,6 +12,7 @@ Outputs a [FlexModel] INI file compatible with Swope TCS.
 Usage:
     python pmodel_fit.py <input_file> [--lat DEG] [--output FILE]
 """
+
 import argparse
 
 import numpy as np
@@ -20,12 +21,28 @@ RAD2ARCSEC = 206264.806
 ARCSEC2RAD = 1.0 / RAD2ARCSEC
 
 # Model terms
-TERM_NAMES = ["IH", "ID", "NP", "CH", "ME", "MA", "FO", "TF", "TX",
-              "HCES", "HCEC", "DCES", "DCEC", "DAF", "DNP"]
+TERM_NAMES = [
+    "IH",
+    "ID",
+    "NP",
+    "CH",
+    "ME",
+    "MA",
+    "FO",
+    "TF",
+    "TX",
+    "HCES",
+    "HCEC",
+    "DCES",
+    "DCEC",
+    "DAF",
+    "DNP",
+]
 N_TERMS = len(TERM_NAMES)
 
 
 # ── Coordinate conversions ──────────────────────────────────────────
+
 
 def hms_to_rad(hms_str):
     """Convert HH:MM:SS.sss string (colon-separated) to radians."""
@@ -50,6 +67,7 @@ def dms_to_rad(dms_str):
 
 
 # ── File parsers ─────────────────────────────────────────────────────
+
 
 def parse_csv(filename):
     """Parse CSV from pmodel.py astrometry solver.
@@ -81,12 +99,18 @@ def parse_csv(filename):
             scope_dec_list.append(dms_to_rad(cols[3]))
             lst_list.append(hms_to_rad(cols[4]))
 
-    return (np.array(star_ra_list), np.array(star_dec_list),
-            np.array(scope_ra_list), np.array(scope_dec_list),
-            np.array(lst_list), None)
+    return (
+        np.array(star_ra_list),
+        np.array(star_dec_list),
+        np.array(scope_ra_list),
+        np.array(scope_dec_list),
+        np.array(lst_list),
+        None,
+    )
 
 
 # ── Model fitting ────────────────────────────────────────────────────
+
 
 def build_design_matrix(ha, dec, coslat, sinlat):
     """Build the pointing model design matrix for N observations.
@@ -113,34 +137,44 @@ def build_design_matrix(ha, dec, coslat, sinlat):
     sin_el = np.sin(dec) * sinlat + np.cos(dec) * np.cos(ha) * coslat
 
     # HA equations
-    A[:N, 0] = 1.0                                             # IH
-    A[:N, 2] = np.tan(dec)                                     # NP
-    A[:N, 3] = 1.0 / np.cos(dec)                               # CH
-    A[:N, 4] = np.sin(ha) * np.tan(dec)                        # ME
-    A[:N, 5] = -np.cos(ha) * np.tan(dec)                       # MA
-    A[:N, 7] = coslat * np.sin(ha) / np.cos(dec)               # TF
-    A[:N, 8] = coslat * np.sin(ha) / (sin_el * np.cos(dec))    # TX
-    A[:N, 9] = np.sin(ha)                                      # HCES
-    A[:N, 10] = np.cos(ha)                                     # HCEC
+    A[:N, 0] = 1.0  # IH
+    A[:N, 2] = np.tan(dec)  # NP
+    A[:N, 3] = 1.0 / np.cos(dec)  # CH
+    A[:N, 4] = np.sin(ha) * np.tan(dec)  # ME
+    A[:N, 5] = -np.cos(ha) * np.tan(dec)  # MA
+    A[:N, 7] = coslat * np.sin(ha) / np.cos(dec)  # TF
+    A[:N, 8] = coslat * np.sin(ha) / (sin_el * np.cos(dec))  # TX
+    A[:N, 9] = np.sin(ha)  # HCES
+    A[:N, 10] = np.cos(ha)  # HCEC
     A[:N, 13] = -(coslat * np.cos(ha) + sinlat * np.tan(dec))  # DAF
-    A[:N, 14] = np.sin(ha) * np.tan(dec)                       # DNP
+    A[:N, 14] = np.sin(ha) * np.tan(dec)  # DNP
 
     # Dec equations
     tf_dec = coslat * np.cos(ha) * np.sin(dec) - sinlat * np.cos(dec)
-    A[N:, 1] = 1.0                                                        # ID
-    A[N:, 4] = np.cos(ha)                                                 # ME
-    A[N:, 5] = np.sin(ha)                                                 # MA
-    A[N:, 6] = np.cos(ha)                                                 # FO
-    A[N:, 7] = tf_dec                                                     # TF
-    A[N:, 8] = tf_dec / sin_el                                            # TX
-    A[N:, 11] = np.sin(dec)                                               # DCES
-    A[N:, 12] = np.cos(dec)                                               # DCEC
+    A[N:, 1] = 1.0  # ID
+    A[N:, 4] = np.cos(ha)  # ME
+    A[N:, 5] = np.sin(ha)  # MA
+    A[N:, 6] = np.cos(ha)  # FO
+    A[N:, 7] = tf_dec  # TF
+    A[N:, 8] = tf_dec / sin_el  # TX
+    A[N:, 11] = np.sin(dec)  # DCES
+    A[N:, 12] = np.cos(dec)  # DCEC
 
     return A
 
 
-def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
-                       sigma_clip=3.0, max_iter=10, terms=None, sequential=False):
+def fit_pointing_model(
+    star_ra,
+    star_dec,
+    scope_ra,
+    scope_dec,
+    lst,
+    lat_rad,
+    sigma_clip=3.0,
+    max_iter=10,
+    terms=None,
+    sequential=False,
+):
     """Fit pointing model via iterative least-squares with sigma-clipping.
 
     When sequential=True, terms are added one at a time using greedy forward
@@ -188,8 +222,9 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
         term_indices = list(range(N_TERMS))
 
     if sequential:
-        return _fit_sequential(A_full, delta_ha, delta_dec, term_indices,
-                               N, sigma_clip, max_iter)
+        return _fit_sequential(
+            A_full, delta_ha, delta_dec, term_indices, N, sigma_clip, max_iter
+        )
 
     # ── Parallel fit: all terms solved simultaneously ─────────────────
     # Iterative sigma-clipping
@@ -213,15 +248,17 @@ def fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
         res_total = np.sqrt(res_ha**2 + res_dec**2)
 
         # RMS from included stars
-        rms_ha = np.sqrt(np.mean(res_ha[mask]**2))
-        rms_dec = np.sqrt(np.mean(res_dec[mask]**2))
-        rms_total = np.sqrt(np.mean(res_total[mask]**2))
+        rms_ha = np.sqrt(np.mean(res_ha[mask] ** 2))
+        rms_dec = np.sqrt(np.mean(res_dec[mask] ** 2))
+        rms_total = np.sqrt(np.mean(res_total[mask] ** 2))
 
         # Reject outliers
         new_mask = res_total < sigma_clip * rms_total
         n_rejected = np.sum(mask & ~new_mask)
 
-        print(f"  Iteration {iteration + 1}: {n_used} stars, RMS={rms_total:.2f}\", rejected {n_rejected}")
+        print(
+            f'  Iteration {iteration + 1}: {n_used} stars, RMS={rms_total:.2f}", rejected {n_rejected}'
+        )
 
         if n_rejected == 0:
             break
@@ -249,7 +286,7 @@ def _sigma_clip_fit(A_cols, delta_ha, delta_dec, N, mask, sigma_clip, max_iter):
         res_ha = (delta_ha - fitted[:N]) * RAD2ARCSEC
         res_dec = (delta_dec - fitted[N:]) * RAD2ARCSEC
         res_tot = np.sqrt(res_ha**2 + res_dec**2)
-        rms = np.sqrt(np.mean(res_tot[mask]**2))
+        rms = np.sqrt(np.mean(res_tot[mask] ** 2))
         new_mask = res_tot < sigma_clip * rms
         if not np.any(mask & ~new_mask):
             break
@@ -263,13 +300,13 @@ def _fit_sequential(A_full, delta_ha, delta_dec, term_indices, N, sigma_clip, ma
     Returns the same tuple as fit_pointing_model.
     """
     mask = np.ones(N, dtype=bool)
-    selected = []          # positions within term_indices that have been accepted
+    selected = []  # positions within term_indices that have been accepted
     remaining = list(range(len(term_indices)))
 
     # Baseline RMS with no model
     res_tot0 = np.sqrt(delta_ha**2 + delta_dec**2) * RAD2ARCSEC
-    current_rms = np.sqrt(np.mean(res_tot0[mask]**2))
-    print(f"  Initial RMS (no model): {current_rms:.2f}\"")
+    current_rms = np.sqrt(np.mean(res_tot0[mask] ** 2))
+    print(f'  Initial RMS (no model): {current_rms:.2f}"')
 
     coeffs_subset = None
     final_res_ha = delta_ha * RAD2ARCSEC
@@ -302,21 +339,23 @@ def _fit_sequential(A_full, delta_ha, delta_dec, term_indices, N, sigma_clip, ma
         current_rms = best_rms
         name = TERM_NAMES[term_indices[best_k]]
         n_used = int(np.sum(mask))
-        print(f"  Step {len(selected):2d}: added {name:5s}, RMS={current_rms:.2f}\", "
-              f"{n_used} stars used")
+        print(
+            f'  Step {len(selected):2d}: added {name:5s}, RMS={current_rms:.2f}", '
+            f"{n_used} stars used"
+        )
 
     if not selected:
         # No terms improved the fit — return a zero model
         res_ha = delta_ha * RAD2ARCSEC
         res_dec = delta_dec * RAD2ARCSEC
-        rms_ha = np.sqrt(np.mean(res_ha[mask]**2))
-        rms_dec = np.sqrt(np.mean(res_dec[mask]**2))
-        rms_total = np.sqrt(np.mean(np.sqrt(res_ha**2 + res_dec**2)[mask]**2))
+        rms_ha = np.sqrt(np.mean(res_ha[mask] ** 2))
+        rms_dec = np.sqrt(np.mean(res_dec[mask] ** 2))
+        rms_total = np.sqrt(np.mean(np.sqrt(res_ha**2 + res_dec**2)[mask] ** 2))
         return np.zeros(N_TERMS), mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, 0
 
-    rms_ha = np.sqrt(np.mean(final_res_ha[mask]**2))
-    rms_dec = np.sqrt(np.mean(final_res_dec[mask]**2))
-    rms_total = np.sqrt(np.mean(np.sqrt(final_res_ha**2 + final_res_dec**2)[mask]**2))
+    rms_ha = np.sqrt(np.mean(final_res_ha[mask] ** 2))
+    rms_dec = np.sqrt(np.mean(final_res_dec[mask] ** 2))
+    rms_total = np.sqrt(np.mean(np.sqrt(final_res_ha**2 + final_res_dec**2)[mask] ** 2))
 
     coeffs = np.zeros(N_TERMS)
     for i, k in enumerate(selected):
@@ -346,7 +385,9 @@ def print_results(coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, ran
     N = len(mask)
     n_final = np.sum(mask)
 
-    print(f"\nFinal fit: {n_final}/{N} stars used, {N - n_final} rejected (rank={rank})")
+    print(
+        f"\nFinal fit: {n_final}/{N} stars used, {N - n_final} rejected (rank={rank})"
+    )
 
     print("\n--- Fitted Pointing Model Coefficients ---")
     for name, val in zip(TERM_NAMES, coeffs):
@@ -358,28 +399,52 @@ def print_results(coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, ran
     print(f"  RMS Total: {rms_total:.2f} arcsec")
 
     print("\n--- Per-star residuals (arcsec) ---")
-    print(f"{'#':>3s}  {'res_HA':>10s}  {'res_Dec':>10s}  {'total':>10s}  {'status':>8s}")
+    print(
+        f"{'#':>3s}  {'res_HA':>10s}  {'res_Dec':>10s}  {'total':>10s}  {'status':>8s}"
+    )
     for i in range(N):
-        total = np.sqrt(res_ha[i]**2 + res_dec[i]**2)
+        total = np.sqrt(res_ha[i] ** 2 + res_dec[i] ** 2)
         status = "  " if mask[i] else "REJECTED"
-        print(f"{i+1:3d}  {res_ha[i]:+10.2f}  {res_dec[i]:+10.2f}  {total:10.2f}  {status}")
+        print(
+            f"{i + 1:3d}  {res_ha[i]:+10.2f}  {res_dec[i]:+10.2f}  {total:10.2f}  {status}"
+        )
 
 
 # ── Main ─────────────────────────────────────────────────────────────
 
+
 def main():
     parser = argparse.ArgumentParser(description="Fit telescope pointing model")
     parser.add_argument("input_file", help="Pointing data CSV file")
-    parser.add_argument("--lat", type=float, default=None,
-                        help="Site latitude in degrees (overrides value from file)")
-    parser.add_argument("--output", default="pmodel_flexmodel.ini",
-                        help="Output INI filename (default: pmodel_flexmodel.ini)")
-    parser.add_argument("--sigma", type=float, default=3.0,
-                        help="Sigma-clipping threshold (default: 3.0)")
-    parser.add_argument("--terms", type=str, default=None,
-                        help="Comma-separated list of terms to fit (e.g. IH,ID,CH,ME,MA,TX)")
-    parser.add_argument("--sequential", action="store_true", default=False,
-                        help="Fit terms sequentially via greedy forward selection")
+    parser.add_argument(
+        "--lat",
+        type=float,
+        default=None,
+        help="Site latitude in degrees (overrides value from file)",
+    )
+    parser.add_argument(
+        "--output",
+        default="pmodel_flexmodel.ini",
+        help="Output INI filename (default: pmodel_flexmodel.ini)",
+    )
+    parser.add_argument(
+        "--sigma",
+        type=float,
+        default=3.0,
+        help="Sigma-clipping threshold (default: 3.0)",
+    )
+    parser.add_argument(
+        "--terms",
+        type=str,
+        default=None,
+        help="Comma-separated list of terms to fit (e.g. IH,ID,CH,ME,MA,TX)",
+    )
+    parser.add_argument(
+        "--sequential",
+        action="store_true",
+        default=False,
+        help="Fit terms sequentially via greedy forward selection",
+    )
     args = parser.parse_args()
 
     # Parse input file
@@ -408,9 +473,19 @@ def main():
     else:
         print("Fitting mode: parallel (all terms simultaneously)")
 
-    coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank = \
-        fit_pointing_model(star_ra, star_dec, scope_ra, scope_dec, lst, lat_rad,
-                           sigma_clip=args.sigma, terms=terms, sequential=args.sequential)
+    coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank = (
+        fit_pointing_model(
+            star_ra,
+            star_dec,
+            scope_ra,
+            scope_dec,
+            lst,
+            lat_rad,
+            sigma_clip=args.sigma,
+            terms=terms,
+            sequential=args.sequential,
+        )
+    )
 
     # Output
     print_results(coeffs, mask, rms_ha, rms_dec, rms_total, res_ha, res_dec, rank)

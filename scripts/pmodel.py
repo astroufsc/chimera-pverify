@@ -25,6 +25,7 @@ class SolveTimeoutException(Exception):
 def _timeout_handler(signum, frame):
     raise SolveTimeoutException("Astrometry solve timed out")
 
+
 SITES = {
     "swope": {
         "name": "Swope",
@@ -112,7 +113,14 @@ for fits_file in fits_files:
         # the camera may still be writing this one; next pass gets it
         print(f"Skipping unreadable (in progress?) file: {fits_file}")
         continue
-    if "OBJECT" in header and header["OBJECT"] is not None and (header["OBJECT"].endswith("_pmhelper") or "pointing model" in header["OBJECT"]):
+    if (
+        "OBJECT" in header
+        and header["OBJECT"] is not None
+        and (
+            header["OBJECT"].endswith("_pmhelper")
+            or "pointing model" in header["OBJECT"]
+        )
+    ):
         pmhelper_files.append(fits_file)
 pmhelper_files.sort()
 
@@ -131,9 +139,13 @@ for f in pmhelper_files:
         h = fits.getheader(f)
         cx, cy = h["NAXIS1"] / 2.0, h["NAXIS2"] / 2.0
         if "CRVAL1" in h:
-            initial_image_center = Position.from_ra_dec(Coord.from_d(h["CRVAL1"]), Coord.from_d(h["CRVAL2"]))
+            initial_image_center = Position.from_ra_dec(
+                Coord.from_d(h["CRVAL1"]), Coord.from_d(h["CRVAL2"])
+            )
         else:
-            initial_image_center = Position.from_ra_dec(Coord.from_d(h["RA-D"]), Coord.from_d(h["DEC-D"]))
+            initial_image_center = Position.from_ra_dec(
+                Coord.from_d(h["RA-D"]), Coord.from_d(h["DEC-D"])
+            )
             if update_header_crval:
                 h["CRVAL1"] = h["RA-D"]
                 h["CRVAL2"] = h["DEC-D"]
@@ -157,7 +169,7 @@ for f in pmhelper_files:
             solve_basename = f"{basefilename}-cropy{y_start}-{y_length}"
             solve_input = pathname + solve_basename + ".fits"
             with fits.open(f) as hdul_orig:
-                data_crop = hdul_orig[0].data[y_start:y_start + y_length, :]
+                data_crop = hdul_orig[0].data[y_start : y_start + y_length, :]
                 hdr_crop = hdul_orig[0].header.copy()
                 if "CRPIX2" in hdr_crop:
                     hdr_crop["CRPIX2"] = hdr_crop["CRPIX2"] - y_start
@@ -207,8 +219,12 @@ for f in pmhelper_files:
         h_solved = fits.getheader(wcs_name)
         w_solved = WCS(h_solved)
         ra_star, dec_star = w_solved.all_pix2world(cx, cy_for_wcs, 1)
-        solved_image_center = Position.from_ra_dec(Coord.from_d(float(ra_star)), Coord.from_d(float(dec_star)))
-        print(f"Pointing model: {initial_image_center}, Solved center: {solved_image_center}")
+        solved_image_center = Position.from_ra_dec(
+            Coord.from_d(float(ra_star)), Coord.from_d(float(dec_star))
+        )
+        print(
+            f"Pointing model: {initial_image_center}, Solved center: {solved_image_center}"
+        )
         fout.write(
             f"{str(solved_image_center).replace(' ', ',')},{str(initial_image_center).replace(' ', ',')},{lst},{date_obs},{f}\n"
         )
