@@ -36,7 +36,9 @@ model is built outside and imported. Three stages:
    Points sweep the azimuth monotonically to minimise dome travel. An
    interrupted run resumes with ``--resume <its CSV>`` plus the SAME grid
    options: successful points are skipped, failed and unreached ones are
-   retaken, new rows append to the same CSV.
+   retaken, new rows append to the same CSV. After stage 2, add
+   ``--redo-unsolved solved.csv`` to also retake the points whose frame was
+   acquired but did not solve (missing from ``solved.csv``).
 
 2. ``pmodel.py <images_dir> --site lna40 --output solved.csv`` -- offline,
    solves the frames with astrometry.net (needs solve-field + sextractor).

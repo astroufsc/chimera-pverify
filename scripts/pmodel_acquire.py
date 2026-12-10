@@ -27,6 +27,7 @@ Example:
 import argparse
 import csv
 import math
+import os
 import random
 import socket
 import sys
@@ -128,6 +129,13 @@ def main():
         "skip its successful points and append new rows to it",
     )
     parser.add_argument(
+        "--redo-unsolved",
+        metavar="SOLVED_CSV",
+        default=None,
+        help="with --resume: pmodel.py output CSV; points whose frame is "
+        "missing from it (failed to solve) are re-shot instead of skipped",
+    )
+    parser.add_argument(
         "--pause-on-site-lock",
         action="store_true",
         help="before every image, ask the chimera-supervisor for the site "
@@ -165,12 +173,36 @@ def main():
     # them -- but the SAME grid options must be given, or the grid simply
     # contains different points and nothing matches.
     done = set()
+    if args.redo_unsolved and not args.resume:
+        parser.error("--redo-unsolved requires --resume")
     if args.resume:
+        # acquired but absent from pmodel.py's output = failed to solve: re-shoot
+        solved = None
+        if args.redo_unsolved:
+            solved = set()
+            with open(args.redo_unsolved) as f:
+                for srow in csv.DictReader(f):
+                    if srow.get("Filename"):
+                        solved.add(
+                            os.path.splitext(os.path.basename(srow["Filename"]))[0]
+                        )
+            print(f"{len(solved)} solved frames in {args.redo_unsolved}")
+        n_redo = 0
         with open(args.resume) as f:
             for prev in csv.DictReader(f):
-                if prev.get("image") and not prev.get("note"):
-                    done.add((prev["target_alt"], prev["target_az"]))
-        print(f"Resuming {args.resume}: {len(done)} points already acquired")
+                if not (prev.get("image") and not prev.get("note")):
+                    continue
+                if solved is not None:
+                    cands = [u for u in prev["image"].split(",") if ".fits" in u]
+                    key = os.path.splitext(
+                        os.path.basename(cands[0] if cands else prev["image"])
+                    )[0]
+                    if key not in solved:
+                        n_redo += 1
+                        continue
+                done.add((prev["target_alt"], prev["target_az"]))
+        redo = f", {n_redo} unsolved will be re-shot" if solved is not None else ""
+        print(f"Resuming {args.resume}: {len(done)} points already done{redo}")
 
     def is_done(alt, az):
         return (f"{alt:.3f}", f"{az:.3f}") in done
